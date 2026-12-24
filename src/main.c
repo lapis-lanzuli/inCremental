@@ -21,7 +21,8 @@ void print_help() {
     fprintf(
         stdout,
         "%shello, and welcome to the beautiful world of %sinCremental%s!%s\n"
-        "this is a very basic %s(and boring)%s incremental game that i made in C.\n",
+        "this is a very basic %s(and boring)%s incremental game that i made in C.\n"
+        "for in-depth explanations & a guide, please refer to %sTRICKS.md%s.\n"
         // "the currencies are:\n"
         // "    %spoints%s (volatile)\n"
         // "    %saddition factors%s (saved), which increase points generation\n"
@@ -36,8 +37,10 @@ void print_help() {
         // "anyways that's it, have fun!\n"
         // "\n",
 
+		,
+
         S_BOLD, F_CYAN, F_RESET, RESET,
-        S_DIM, RESET
+        S_DIM, RESET, S_BOLD, RESET
         // S_BOLD, RESET,
         // S_BOLD, RESET,
         // S_BOLD, RESET
@@ -45,7 +48,7 @@ void print_help() {
 
     fprintf(
         stdout,
-        "you may choose from one of the following options:\n"
+        "select from one of the following options:\n"
         "  [%s1%s]-%sidle mode%s\n"
         "  [%s2%s]-%sactive mode%s\n"
         "  [%su%s]-%supgrades%s\n"
@@ -104,6 +107,8 @@ int main() {
 
 	bool u_persistentpoints = false;
 
+	bool u_strongkeys = false;
+
     const struct timespec idleloop_treq = {
         .tv_sec = 0,
         .tv_nsec = 100000000
@@ -140,7 +145,6 @@ int main() {
 		}
 
         switch (buf) {
-
             case '1': {
                 enable_stophandler();
 
@@ -175,9 +179,9 @@ int main() {
 
 					if (u_bonus) {
 						if (u_strongbonus) {
-							bonus = p_log10 * 3 + a_log10 * 10 + m / 10;
+							bonus = p_log10 * 5L + powl(a_log10 + m, 0.25L);
 						} else {
-							bonus = p_log10 * 0.75L;
+							bonus = p_log10 + powl(a_log10, 0.1L);
 						}
 						p_gain = a * (m + bonus);
 					} else {
@@ -186,7 +190,8 @@ int main() {
 					}
 
 					a_base = powl(points, 0.5L) / 2 + (p_log10 + 1) / 10;
-					m_base = powl(a, 0.1L) + (p_log10 + 1) / 10;
+					m_base = powl(a, 0.15L) + (p_log10 + 1) / 10;
+
 					a_base *= m;
 					m_base /= 10;
 
@@ -278,7 +283,7 @@ int main() {
 
                 while (!terminated) {
 					read(STDIN_FILENO, &c, 1);
-					keystrokes_pending++;
+					keystrokes_pending += u_strongkeys ? 3 : 1;
 
 
 					ter__clearline();
@@ -333,30 +338,34 @@ int main() {
 					} else if (strcmp(buf, "l") == 0) {
 						fprintf(
 							stdout,
-							"b1 - gain a bonus to m depending on points [cost: 1e4, purchased: %s]\n"
-							"b2 - gain a bonus to ag and mg depending on points [cost: 1e10, purchased: %s]\n"
-							"b3 - gain an even stronger bonus to m depending on points and a [cost: 1e15, purchased: %s]\n"
-							"p1 - half of your points remain on prestige annihilation [cost: 1e6, purchased: %s]\n"
-							"p2 - remove the prestige interval entirely [cost: 1e12, purchased: %s]\n"
+							"[b1]-[cost: 5e4, purchased: %s] :: gain a bonus to m depending on points\n"
+							"[b2]-[cost: 1e10, purchased: %s] :: gain a bonus to ag and mg depending on points\n"
+							"[b3]-[cost: 1e20, purchased: %s] :: gain an even stronger bonus to m depending on points and a\n"
+							"[p1]-[cost: 2e7, purchased: %s] half of your points remain on prestige annihilation\n"
+							"[p2]-[cost: 1e30, purchased: %s] remove the prestige interval entirely\n"
+							"[k1]-[cost: 5e13, purchased: %s] you gain 3x more keystrokes\n"
 
 							,
 
-							u_bonus ? "yes" : "no",
-							u_bonusaffectgain ? "yes" : "no",
-							u_strongbonus ? "yes" : "no",
-							u_persistentpoints ? "yes" : "no",
-							u_instantprestige ? "yes" : "no"
+							u_bonus ? TRUE : FALSE,
+							u_bonusaffectgain ? TRUE : FALSE,
+							u_strongbonus ? TRUE : FALSE,
+							u_persistentpoints ? TRUE : FALSE,
+							u_instantprestige ? TRUE : FALSE,
+							u_strongkeys ? TRUE : FALSE
 						);
 					} else if (strcmp(buf, "b1") == 0) {
-						bool_upgrade(&u_bonus, &points, 1e4L);
+						bool_upgrade(&u_bonus, &points, 5e4L);
 					} else if (strcmp(buf, "b2") == 0) {
 						bool_upgrade(&u_bonusaffectgain, &points, 1e10L);
 					} else if (strcmp(buf, "b3") == 0) {
-						bool_upgrade(&u_strongbonus, &points, 1e15L);
+						bool_upgrade(&u_strongbonus, &points, 1e20L);
 					} else if (strcmp(buf, "p1") == 0) {
-						bool_upgrade(&u_persistentpoints, &points, 1e6L);
+						bool_upgrade(&u_persistentpoints, &points, 2e7L);
 					} else if (strcmp(buf, "p2") == 0) {
-						bool_upgrade(&u_instantprestige, &points, 1e12L);
+						bool_upgrade(&u_instantprestige, &points, 1e30L);
+					} else if (strcmp(buf, "k1") == 0) {
+						bool_upgrade(&u_strongkeys, &points, 5e13L);
 					} else {
 						fprintf(stdout, "%sinvalid option: '%s'%s\n", F_RED, buf, F_RESET);
 					}
@@ -373,8 +382,7 @@ int main() {
                 }
 
 				if (!u_instantprestige) {
-					// linear decrease, capped at 1 second (1e10 points)
-					long double prestige_interval = fmaxl(1.0L, 10.0L - log10l(points + 1.0L));
+					long double prestige_interval = fmaxl(1.0L, 10.0L - 0.45L * log10l(points + 1.0L));
 
 					struct timespec prestige_treq = {
 						.tv_sec = (time_t)prestige_interval,
@@ -402,8 +410,8 @@ int main() {
 				}
 
 				// diminishing returns
-				long double a_keystrokemult = 1.0L + 0.1L * sqrtl(keystrokes);
-				long double m_keystrokemult = 1.0L + 0.05L * sqrtl(keystrokes);
+				long double a_keystrokemult = 1.0L + 0.1L * powl(keystrokes, 0.4L);
+				long double m_keystrokemult = 1.0L + 0.05L * powl(keystrokes, 0.4L);
 
 				a_pending *= a_keystrokemult;
 				m_pending *= m_keystrokemult;

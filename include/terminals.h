@@ -20,4 +20,7 @@ void ter__clearline(void);
 void ter__clearscreen(void);
 void ter__pressenter(void);
 
+#define TRUE "\033[32mtrue\033[0m"
+#define FALSE  "\033[31mfalse\033[0m"
+
 #endif
