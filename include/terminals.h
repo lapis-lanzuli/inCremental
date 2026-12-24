@@ -16,4 +16,8 @@
 
 #define F_RESET "\033[39m"
 
+void ter__clearline(void);
+void ter__clearscreen(void);
+void ter__pressenter(void);
+
 #endif
