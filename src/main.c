@@ -12,92 +12,10 @@
 #include <stdbool.h>
 
 #include "terminals.h"
+#include "fs.h"
+#include "signals.h"
 
 volatile sig_atomic_t terminated = 0;
-
-int load(long double *a, long double *m) {
-    fprintf(
-        stdout,
-        "%sopening savefile...%s\n",
-        S_DIM, RESET
-    );
-
-    FILE *savefile = fopen("savefile.txt", "a+");
-
-    if (savefile == NULL) {
-        fprintf(
-            stderr,
-            "%s%sfailed to open/create file. exiting...%s\n",
-            F_RED, S_DIM, RESET
-        );
-        return 1;
-    }
-
-    int res = fscanf(savefile, "a=%Lg\nm=%Lg\n", a, m);
-    if (res < 0) {
-        fprintf(
-            stderr,
-            "%s%ssave is empty or malformed (exit code %d), using default values...%s\n",
-            F_YELLOW, S_DIM, res, RESET
-        );
-    } else if (res != 2) {
-        fprintf(
-            stderr,
-            "%s%sfscanf failed with exit code %d, exiting...%s\n",
-            F_RED, S_DIM, res, RESET
-        );
-        return 1;
-    }
-
-    fprintf(stdout, "%sclosing savefile...%s\n", S_DIM, RESET);
-
-    fclose(savefile);
-
-    return 0;
-}
-
-int save(long double *a, long double *m) {
-    fprintf(
-        stdout,
-        "%sopening savefile...%s\n",
-        S_DIM, RESET
-    );
-
-    FILE *savefile = fopen("savefile.txt", "w");
-
-    if (savefile == NULL) {
-        fprintf(
-            stderr,
-            "%s%sfailed to open/create file. exiting...%s\n",
-            F_RED, S_DIM, RESET
-        );
-        return 1;
-    }
-
-    fprintf(
-        stdout,
-        "%swriting to savefile savefile...%s\n",
-        S_DIM, RESET
-    );
-
-    int res = fprintf(savefile, "a=%Lg\nm=%Lg\n", *a, *m);
-
-    if (res < 0) {
-        fprintf(
-            stderr,
-            "%s%sfailed to write to savefile. exiting...%s\n",
-            F_RED, S_DIM, RESET
-        );
-        return 1;
-    }
-
-
-    fprintf(stdout, "%sclosing savefile...%s\n", S_DIM, RESET);
-
-    fclose(savefile);
-
-    return 0;
-}
 
 void print_help() {
     fprintf(
@@ -140,32 +58,6 @@ void print_help() {
 		F_CYAN, RESET, S_BOLD, RESET,
 		F_CYAN, RESET, S_BOLD, RESET // the humble cube of styles
     );
-}
-
-void stophandler(int sig) {
-    (void)sig;
-    terminated = 1;
-}
-
-void enable_stophandler() {
-    struct sigaction sa = {0};
-
-    sa.sa_handler = stophandler;
-    sa.sa_flags = 0;
-    sigemptyset(&sa.sa_mask);
-
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
-}
-
-void disable_stophandler() {
-    struct sigaction sa = {0};
-
-    sa.sa_handler = SIG_DFL;
-    sigemptyset(&sa.sa_mask);
-
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
 }
 
 int bool_upgrade(bool *flag, long double *currency, long double cost) {
@@ -219,7 +111,7 @@ int main() {
 
     int res;
 
-    res = load(&a, &m);
+    res = inC__load(&a, &m);
     if (res != 0) {
         return EXIT_FAILURE;
     }
@@ -565,7 +457,7 @@ int main() {
                 a_pending = 0;
                 m_pending = 0;
 
-                res = save(&a, &m);
+                res = inC__save(&a, &m);
                 if (res != 0) {
                     return EXIT_FAILURE;
                 }
@@ -575,7 +467,7 @@ int main() {
                 break;
             }
             case 'q': {
-                res = save(&a, &m);
+                res = inC__save(&a, &m);
                 if (res != 0) {
                     return EXIT_FAILURE;
                 }
