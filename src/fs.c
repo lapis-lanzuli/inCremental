@@ -64,7 +64,7 @@ int inC__save(long double *a, long double *m) {
 
     fprintf(
         stdout,
-        "%swriting to savefile savefile...%s\n",
+        "%swriting to savefile...%s\n",
         S_DIM, RESET
     );
 

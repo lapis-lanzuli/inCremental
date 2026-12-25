@@ -1,4 +1,3 @@
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,17 +54,17 @@ void print_help() {
         "  [%sp%s]-%sprestige & save%s\n"
         "  [%sq%s]-%squit%s\n",
 
-		F_CYAN, RESET, S_BOLD, RESET,
-		F_CYAN, RESET, S_BOLD, RESET,
-		F_CYAN, RESET, S_BOLD, RESET,
-		F_CYAN, RESET, S_BOLD, RESET,
-		F_CYAN, RESET, S_BOLD, RESET // the humble cube of styles
+		F_MAGENTA, RESET, S_BOLD, RESET,
+		F_MAGENTA, RESET, S_BOLD, RESET,
+		F_MAGENTA, RESET, S_BOLD, RESET,
+		F_MAGENTA, RESET, S_BOLD, RESET,
+		F_MAGENTA, RESET, S_BOLD, RESET // the humble cube of styles
     );
 }
 
 int bool_upgrade(bool *flag, long double *currency, long double cost) {
 	if (*flag) {
-		fprintf(stdout, "%syou already have this upgrade!%s\n", F_RED, F_RESET);
+		fprintf(stdout, "%syou already have this upgrade!%s\n", F_YELLOW, F_RESET);
 		return 1;
 	}
 
@@ -81,13 +80,57 @@ int bool_upgrade(bool *flag, long double *currency, long double cost) {
 	return 0;
 }
 
+long double calculate_ak(long double keystrokes) {
+	return 1.0L + 0.1L * powl(keystrokes, 0.4L);
+}
 
+long double calculate_mk(long double keystrokes) {
+	return 1.0L + 0.05L * powl(keystrokes, 0.4L);
+}
+
+int showprestigegains(long double keystrokes, long double a_pending, long double m_pending, char message[]) {
+	if (keystrokes != 0) {
+		fprintf(
+			stdout,
+
+			"%s"
+			"a%s%Lg%s "
+			"%s(%Lg%sx%Lg%s)%s, "
+			"m%s%Lg%s "
+			"%s(%Lg%sx%Lg%s)%s\n"
+
+			,
+
+			message,
+
+			F_RED, a_pending * calculate_ak(keystrokes), F_RESET,
+			S_DIM, a_pending, F_MAGENTA, calculate_ak(keystrokes), F_RESET, RESET,
+			F_BLUE, m_pending * calculate_mk(keystrokes), F_RESET,
+			S_DIM, m_pending, F_MAGENTA, calculate_mk(keystrokes), F_RESET, RESET
+		);
+	} else {
+		fprintf(
+			stdout,
+
+			"%s"
+			"a%s%Lg%s, m%s%Lg%s\n"
+
+			,
+
+			message,
+			F_RED, a_pending, F_RESET,
+			F_BLUE, m_pending, F_RESET
+		);
+	}
+
+	return 0;
+}
 
 int main() {
 	ter__clearscreen();
 
     long double points = 0;
-	long double p_gain = 0;
+	long double pps = 0;
 	long double p_log10 = 0;
 
     long double a = 0.1;
@@ -99,6 +142,9 @@ int main() {
 
     long double bonus = 0;
 	long double keystrokes = 0;
+
+	bool cr_first = false;
+	bool cr_second = false;
 
     bool u_bonus = false;
 	bool u_bonusaffectgain = false;
@@ -121,7 +167,8 @@ int main() {
         return EXIT_FAILURE;
     }
 
-    print_help();
+	ter__clearscreen();
+	print_help();
 
     int buf;
     int c;
@@ -132,11 +179,8 @@ int main() {
 			return EXIT_FAILURE;
 		}
 
-		ter__clearscreen();
-		print_help();
-
         fprintf(stdout, "\n----------\n");
-        fprintf(stdout, "choose an option (h for help)\n: ");
+        fprintf(stdout, "choose an option\n: ");
 
         buf = getchar();
 
@@ -174,19 +218,41 @@ int main() {
 
 					last = now;
 
+					ter__clearscreen();
+
+					if (points >= 3.408e38L) {
+						cr_first = true;
+					} else {
+						cr_first = false;
+					}
+
+					if (points >= 1e100L) {
+						cr_second = true;
+					} else {
+						cr_second = false;
+					}
+
+					if (cr_first) {
+						fprintf(stdout, "%s[first strike] your points have exceeded 3.4e38; your gains are being reduced by ^0.9.%s\n", S_DIM, RESET);
+					}
+
+					if (cr_second) {
+						fprintf(stdout, "%s[second strike] your points have exceeded 1e100; your p/s is being reduced by ^0.95.%s\n", S_DIM, RESET);
+					}
+
 					p_log10 = log10l(points + 1);
 					a_log10 = log10l(a + 1);
 
 					if (u_bonus) {
 						if (u_strongbonus) {
-							bonus = p_log10 * 5L + powl(a_log10 + m, 0.25L);
+							bonus = p_log10 * 10L + powl(a_log10, 0.1L) + m / 3;
 						} else {
-							bonus = p_log10 + powl(a_log10, 0.1L);
+							bonus = p_log10 * 2L + powl(a_log10, 0.1L);
 						}
-						p_gain = a * (m + bonus);
+						pps = a * (m + bonus);
 					} else {
 						bonus = 0;
-						p_gain = a * m;
+						pps = a * m;
 					}
 
 					a_base = powl(points, 0.5L) / 2 + (p_log10 + 1) / 10;
@@ -196,25 +262,32 @@ int main() {
 					m_base /= 10;
 
 					if (u_bonusaffectgain) {
-						a_base *= bonus;
-						m_base *= bonus;
+						a_base *= bonus / 10 + 1;
+						m_base *= bonus / 2 + 1;
+					}
+
+					if (cr_first) {
+						a_base = powl(a_base, 0.9L);
+						m_base = powl(m_base, 0.9L);
+					}
+
+					if (cr_second) {
+						pps = powl(pps, 0.95L);
 					}
 
 					a_pending = a_base;
 					m_pending = m_base;
-					points += p_gain * dt;
-
-					ter__clearscreen();
+					points += pps * dt;
 
 					// this is fine.
 					if (u_bonus) {
 						fprintf(
 							stdout,
 
-							"\rp=%s%Lg%s (%Lg/s)\n"
-							"= a%s%Lg%s * (m%s%Lg%s + b%s%Lg%s)\n",
+							"\ryou have %s%Lg%s points (%Lg/s),\n"
+							"which is calculated by a%s%Lg%s * (m%s%Lg%s + b%s%Lg%s).\n",
 
-							F_GREEN, points, F_RESET, p_gain,
+							F_GREEN, points, F_RESET, pps,
 							F_RED, a, F_RESET,
 							F_BLUE, m, F_RESET,
 							F_YELLOW, bonus, F_RESET
@@ -223,35 +296,28 @@ int main() {
 						fprintf(
 							stdout,
 
-							"\rp=%s%Lg%s (%Lg/s)\n"
-							"= a%s%Lg%s * m%s%Lg%s\n",
+							"\ryou have %s%Lg%s points (%Lg/s),\n"
+							"which is calculated by a%s%Lg%s * m%s%Lg%s.\n",
 
-							F_GREEN, points, F_RESET, p_gain,
+							F_GREEN, points, F_RESET, pps,
 							F_RED, a, F_RESET,
 							F_BLUE, m, F_RESET
 						);
 					}
 
+					fprintf(stdout, "\n");
+
+					showprestigegains(keystrokes, a_pending, m_pending, "prestige gains: ");
+
 					if (u_bonusaffectgain) {
 						fprintf(
 							stdout,
 
-							"pending currencies: a%s%Lg%s, m%s%Lg%s %s(bonuses active)%s\n",
+							"%sb2 is boosting your prestige gains even further.%s\n",
 
-							F_RED, a_pending, F_RESET,
-							F_BLUE, m_pending, F_RESET,
 							F_YELLOW, F_RESET
 						);
-					} else {
-						fprintf(
-							stdout,
-
-							"pending currencies: a%s%Lg%s, m%s%Lg%s\n",
-
-							F_RED, a_pending, F_RESET,
-							F_BLUE, m_pending, F_RESET
-						);
-					}
+					};
 
                     fflush(stdout);
                     nanosleep(&idleloop_treq, NULL);
@@ -260,9 +326,21 @@ int main() {
                 fprintf(stdout, "\nexiting idle...\n");
                 disable_stophandler();
 
+				ter__clearscreen();
+				print_help();
+
                 break;
             }
 			case '2': {
+				if (points <= 1000) {
+					fprintf(
+						stdout,
+						"%syou need at least 1000 points to use active mode!%s\n",
+						F_RED, F_RESET
+					);
+					break;
+				}
+
                 enable_stophandler();
 
 				struct termios oldt, newt;
@@ -306,7 +384,6 @@ int main() {
 					F_MAGENTA, keystrokes, F_RESET
 				);
 
-				ter__pressenter();
                 break;
 			}
 			case 'u': {
@@ -338,12 +415,12 @@ int main() {
 					} else if (strcmp(buf, "l") == 0) {
 						fprintf(
 							stdout,
-							"[b1]-[cost: 5e4, purchased: %s] :: gain a bonus to m depending on points\n"
-							"[b2]-[cost: 1e10, purchased: %s] :: gain a bonus to ag and mg depending on points\n"
-							"[b3]-[cost: 1e20, purchased: %s] :: gain an even stronger bonus to m depending on points and a\n"
-							"[p1]-[cost: 2e7, purchased: %s] half of your points remain on prestige annihilation\n"
-							"[p2]-[cost: 1e30, purchased: %s] remove the prestige interval entirely\n"
-							"[k1]-[cost: 5e13, purchased: %s] you gain 3x more keystrokes\n"
+							"[b1]-[cost: 5e4, purchased: %s]::gain a bonus to m depending on points\n"
+							"[b2]-[cost: 1e10, purchased: %s]::gain a bonus to prestige gains depending on points\n"
+							"[b3]-[cost: 1e20, purchased: %s]::strengthen b1\n"
+							"[p1]-[cost: 2e7, purchased: %s]::retain 50%% of your points upon prestige annihilation\n"
+							"[p2]-[cost: 1e30, purchased: %s]::remove the prestige interval\n"
+							"[k1]-[cost: 5e13, purchased: %s]::you gain 3x more keystrokes\n"
 
 							,
 
@@ -395,8 +472,7 @@ int main() {
 						stdout,
 
 						"%sprestige in progress...%s\n"
-						"you will gain your pending currency after %s%.2Lf seconds%s.\n"
-						"%s(the interval is calculated with your points)%s\n"
+						"you will gain your prestige gains after %s%.2Lf seconds%s. %s(calculated with your points)%s\n"
 						"do not interrupt; you will lose unsaved progress.\n",
 
 						S_BOLD, RESET,
@@ -404,45 +480,31 @@ int main() {
 						S_DIM, RESET
 					);
 
+
+					showprestigegains(keystrokes, a_pending, m_pending, "you will gain: ");
+
 					fflush(stdout);
 
                     nanosleep(&prestige_treq, NULL);
 				}
 
-				// diminishing returns
-				long double a_keystrokemult = 1.0L + 0.1L * powl(keystrokes, 0.4L);
-				long double m_keystrokemult = 1.0L + 0.05L * powl(keystrokes, 0.4L);
-
-				a_pending *= a_keystrokemult;
-				m_pending *= m_keystrokemult;
-
-                a += a_pending;
-                m += m_pending;
-
                 fprintf(stdout, "\n");
 
                 fprintf(
 					stdout,
-					"%sprestige complete!%s\n"
-					"you gain %sx%Lg%s a and %sx%Lg%s m thanks to your %s%.0Lg%s keystrokes.\n"
-					"you gained a%s%Lg%s, m%s%Lg%s! you now have a%s%Lg%s, m%s%Lg%s.\n",
-
-					S_BOLD, RESET,
-					F_MAGENTA, a_keystrokemult, F_RESET,
-					F_MAGENTA, m_keystrokemult, F_RESET,
-					F_MAGENTA, keystrokes, F_RESET,
-					F_RED, a_pending, F_RESET,
-					F_BLUE, m_pending, F_RESET,
-					F_RED, a, F_RESET,
-					F_BLUE, m, F_RESET
+					"%sprestige complete!%s\n",
+					S_BOLD, RESET
 				);
+
+
+				showprestigegains(keystrokes, a_pending, m_pending, "you gained: ");
 
 				if (!u_persistentpoints) {
 					points = 0;
 
 					fprintf(
 						stdout,
-						"in return, your points have been %sannihilated%s to 0.\n",
+						"in return, points have been %sannihilated%s to 0.\n",
 
 						F_RED, F_RESET
 					);
@@ -460,6 +522,15 @@ int main() {
 
                 fprintf(stdout, "\n");
 
+				long double ak = calculate_ak(keystrokes);
+				long double mk = calculate_mk(keystrokes);
+
+				a_pending *= ak;
+				m_pending *= mk;
+
+                a += a_pending;
+                m += m_pending;
+
 				keystrokes = 0;
 
                 a_pending = 0;
@@ -469,8 +540,6 @@ int main() {
                 if (res != 0) {
                     return EXIT_FAILURE;
                 }
-
-				ter__pressenter();
 
                 break;
             }
@@ -495,8 +564,8 @@ int main() {
             default: {
                 fprintf(
                     stdout,
-                    "%sinvalid option: '%c'%s\n",
-                    F_RED, buf, F_RESET
+                    "%sinvalid option%s\n",
+                    F_RED, F_RESET
                 );
             }
         }
