@@ -1,6 +1,8 @@
 #ifndef STYLES_H
 #define STYLES_H
 
+#include <termios.h>
+
 #define RESET "\033[0m"
 
 #define S_DIM "\033[2m"
@@ -19,6 +21,8 @@
 void ter__clearline(void);
 void ter__clearscreen(void);
 void ter__pressenter(void);
+void ter__enableinstant(struct termios *oldt, struct termios *newt);
+void ter__disableinstant(struct termios *oldt);
 
 #define TRUE "\033[32mtrue\033[0m"
 #define FALSE  "\033[31mfalse\033[0m"

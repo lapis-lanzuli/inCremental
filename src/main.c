@@ -16,50 +16,56 @@
 
 volatile sig_atomic_t terminated = 0;
 
-void print_help() {
+void print_help(bool active, bool mp) {
     fprintf(
         stdout,
         "%shello, and welcome to the beautiful world of %sinCremental%s!%s\n"
         "this is a very basic %s(and boring)%s incremental game that i made in C.\n"
         "for in-depth explanations & a guide, please refer to %sTRICKS.md%s.\n"
-        // "the currencies are:\n"
-        // "    %spoints%s (volatile)\n"
-        // "    %saddition factors%s (saved), which increase points generation\n"
-        // "    %smultiplification factors%s (saved), which multiply the power of addition factors\n"
-        // "all of these currencies are passively generated when you run the script.\n"
-        // "\n"
-        // "press ^C to prestige, which allows you to gain non-volatile currency.\n"
-        // "prestige takes 10 seconds, but the duration decreases with more points.\n"
-        // "(don't quit during prestige; you won't actually get the benefits!)\n"
-        // "\n"
-        // "...oh yeah, your multiplification factor also gains a volatile bonus depending on your points.\n"
-        // "anyways that's it, have fun!\n"
-        // "\n",
 
 		,
 
         S_BOLD, F_CYAN, F_RESET, RESET,
         S_DIM, RESET, S_BOLD, RESET
-        // S_BOLD, RESET,
-        // S_BOLD, RESET,
-        // S_BOLD, RESET
     );
 
-    fprintf(
-        stdout,
-        "select from one of the following options:\n"
-        "  [%s1%s]-%sidle mode%s\n"
-        "  [%s2%s]-%sactive mode%s\n"
-        "  [%su%s]-%supgrades%s\n"
-        "  [%sp%s]-%sprestige & save%s\n"
-        "  [%sq%s]-%squit%s\n",
+	if (!mp) {
+		fprintf(
+			stdout,
+			"select from one of the following options:\n"
+			"  [%s1%s]-%sidle mode%s\n"
+			"  [%s2%s]-%sactive mode%s\n"
+			"  [%su%s]-%supgrades%s\n"
+			"  [%sp%s]-%sprestige%s\n"
+			"  [%sq%s]-%squit%s\n",
 
-		F_MAGENTA, RESET, S_BOLD, RESET,
-		F_MAGENTA, RESET, S_BOLD, RESET,
-		F_MAGENTA, RESET, S_BOLD, RESET,
-		F_MAGENTA, RESET, S_BOLD, RESET,
-		F_MAGENTA, RESET, S_BOLD, RESET // the humble cube of styles
-    );
+			F_MAGENTA, RESET, S_BOLD, RESET,
+			active ? F_MAGENTA : S_DIM, RESET, S_BOLD, RESET,
+			F_MAGENTA, RESET, S_BOLD, RESET,
+			F_MAGENTA, RESET, S_BOLD, RESET,
+			F_MAGENTA, RESET, S_BOLD, RESET
+		);
+	} else {
+		fprintf(
+			stdout,
+			"select from one of the following options:\n"
+			"  [%s1%s]-%sidle mode%s\n"
+			"  [%s2%s]-%sactive mode%s\n"
+			"  [%su%s]-%supgrades%s\n"
+			"  [%sp%s]-%sprestige%s\n"
+			"  [%sz%s]-%sprestige shop%s\n"
+			"  [%sm%s]-%smega prestige%s\n"
+			"  [%sq%s]-%squit%s\n",
+
+			F_MAGENTA, RESET, S_BOLD, RESET,
+			active ? F_MAGENTA : S_DIM, RESET, S_BOLD, RESET,
+			F_MAGENTA, RESET, S_BOLD, RESET,
+			F_MAGENTA, RESET, S_BOLD, RESET,
+			F_CYAN, RESET, S_BOLD, RESET,
+			F_CYAN, RESET, S_BOLD, RESET,
+			F_MAGENTA, RESET, S_BOLD, RESET
+		);
+	}
 }
 
 int bool_upgrade(bool *flag, long double *currency, long double cost) {
@@ -81,11 +87,15 @@ int bool_upgrade(bool *flag, long double *currency, long double cost) {
 }
 
 long double calculate_ak(long double keystrokes) {
-	return 1.0L + 0.1L * powl(keystrokes, 0.4L);
+	return fminl(5.0L, 1.0L + 0.1L * powl(keystrokes, 0.4L));
 }
 
 long double calculate_mk(long double keystrokes) {
-	return 1.0L + 0.05L * powl(keystrokes, 0.4L);
+	return fminl(5.0L, 1.0L + 0.05L * powl(keystrokes, 0.4L));
+}
+
+long double calculate_pi(long double points) {
+	return fmaxl(1.0L, 10.0L - 0.45L * log10l(points + 1.0L));
 }
 
 int showprestigegains(long double keystrokes, long double a_pending, long double m_pending, char message[]) {
@@ -143,8 +153,9 @@ int main() {
     long double bonus = 0;
 	long double keystrokes = 0;
 
-	bool cr_first = false;
-	bool cr_second = false;
+	long double i = 0;
+	long double i_cost = 10;
+	long double i_mult = 1;
 
     bool u_bonus = false;
 	bool u_bonusaffectgain = false;
@@ -154,6 +165,13 @@ int main() {
 	bool u_persistentpoints = false;
 
 	bool u_strongkeys = false;
+	bool u_strongimult = false;
+
+	bool CR1 = false;
+	bool CR2 = false;
+
+	long double CR1_THRESHOLD = 3.40e38;
+	long double CR2_THRESHOLD = 1e80;
 
     const struct timespec idleloop_treq = {
         .tv_sec = 0,
@@ -167,13 +185,15 @@ int main() {
         return EXIT_FAILURE;
     }
 
-	ter__clearscreen();
-	print_help();
-
     int buf;
     int c;
 
+	struct termios oldt, newt;
+
     while (1) {
+		ter__clearscreen();
+		print_help(points >= 1e6, points >= CR1_THRESHOLD);
+
 		if (points < 0 || a < 0 || m < 0 || bonus < 0) {
 			fprintf(stdout, "negative value");
 			return EXIT_FAILURE;
@@ -197,6 +217,7 @@ int main() {
 				long double dt;
 
 				clock_gettime(CLOCK_MONOTONIC, &last);
+				ter__enableinstant(&oldt, &newt);
 
                 terminated = 0;
 
@@ -208,8 +229,26 @@ int main() {
 
 				long double a_base = 0;
 				long double m_base = 0;
+				char c;
 
                 while (!terminated) {
+					i_cost = powl(10, 2 * i + 1);
+
+					if (u_strongimult) {
+						i_mult = powl(3, i);
+					} else {
+						i_mult = powl(2, i);
+					}
+
+					if (read(STDIN_FILENO, &c, 1) > 0) {
+						if (c == '\n' || c == '\r') {
+							if (points >= i_cost) {
+								points -= i_cost;
+								++i;
+							}
+						}
+					}
+
 					clock_gettime(CLOCK_MONOTONIC, &now);
 
 					dt =
@@ -220,34 +259,17 @@ int main() {
 
 					ter__clearscreen();
 
-					if (points >= 3.408e38L) {
-						cr_first = true;
-					} else {
-						cr_first = false;
-					}
-
-					if (points >= 1e100L) {
-						cr_second = true;
-					} else {
-						cr_second = false;
-					}
-
-					if (cr_first) {
-						fprintf(stdout, "%s[first strike] your points have exceeded 3.4e38; your gains are being reduced by ^0.9.%s\n", S_DIM, RESET);
-					}
-
-					if (cr_second) {
-						fprintf(stdout, "%s[second strike] your points have exceeded 1e100; your p/s is being reduced by ^0.95.%s\n", S_DIM, RESET);
-					}
+					CR1 = points >= CR1_THRESHOLD;
+					CR2 = points >= CR2_THRESHOLD;
 
 					p_log10 = log10l(points + 1);
 					a_log10 = log10l(a + 1);
 
 					if (u_bonus) {
 						if (u_strongbonus) {
-							bonus = p_log10 * 10L + powl(a_log10, 0.1L) + m / 3;
+							bonus = p_log10 * 5L + powl(m, 0.3L);
 						} else {
-							bonus = p_log10 * 2L + powl(a_log10, 0.1L);
+							bonus = p_log10 + powl(m, 0.25L);
 						}
 						pps = a * (m + bonus);
 					} else {
@@ -255,23 +277,27 @@ int main() {
 						pps = a * m;
 					}
 
-					a_base = powl(points, 0.5L) / 2 + (p_log10 + 1) / 10;
-					m_base = powl(a, 0.15L) + (p_log10 + 1) / 10;
+					pps *= i_mult;
+
+					// a_base = powl(points, 0.5L) / 2 + (p_log10 + 1) / 10;
+					// m_base = powl(a, 0.15L) + (p_log10 + 1) / 10;
+
+					a_base = powl(a + 1, 0.7L) - 1 + powl(points, 0.25L) * (p_log10 + 1) / 100;
+					m_base = powl(m + 1, 0.5L) - 1 + powl(a, 0.1L) * (p_log10 + 1) / 100;
 
 					a_base *= m;
 					m_base /= 10;
 
 					if (u_bonusaffectgain) {
-						a_base *= bonus / 10 + 1;
-						m_base *= bonus / 2 + 1;
+						a_base *= powl(bonus, 0.25L) + 1;
+						m_base *= powl(bonus, 0.25L) + 1;
 					}
 
-					if (cr_first) {
-						a_base = powl(a_base, 0.9L);
-						m_base = powl(m_base, 0.9L);
+					if (CR1) {
+						pps = powl(pps, 0.95L);
 					}
 
-					if (cr_second) {
+					if (CR2) {
 						pps = powl(pps, 0.95L);
 					}
 
@@ -285,23 +311,25 @@ int main() {
 							stdout,
 
 							"\ryou have %s%Lg%s points (%Lg/s),\n"
-							"which is calculated by a%s%Lg%s * (m%s%Lg%s + b%s%Lg%s).\n",
+							"which is calculated by a%s%Lg%s * (m%s%Lg%s + b%s%Lg%s) * i%s%Lg%s.\n",
 
 							F_GREEN, points, F_RESET, pps,
 							F_RED, a, F_RESET,
 							F_BLUE, m, F_RESET,
-							F_YELLOW, bonus, F_RESET
+							F_YELLOW, bonus, F_RESET,
+							F_MAGENTA, i_mult, F_RESET
 						);
 					} else {
 						fprintf(
 							stdout,
 
 							"\ryou have %s%Lg%s points (%Lg/s),\n"
-							"which is calculated by a%s%Lg%s * m%s%Lg%s.\n",
+							"which is calculated by a%s%Lg%s * m%s%Lg%s * i%s%Lg%s.\n",
 
 							F_GREEN, points, F_RESET, pps,
 							F_RED, a, F_RESET,
-							F_BLUE, m, F_RESET
+							F_BLUE, m, F_RESET,
+							F_MAGENTA, i_mult, F_RESET
 						);
 					}
 
@@ -319,37 +347,46 @@ int main() {
 						);
 					};
 
+					fprintf(stdout, "\n");
+					fprintf(stdout, "press ENTER to purchase i upgrade [%s%Lg%s, cost: %s%Lg%s points]\n", F_MAGENTA, i, F_RESET, F_GREEN, i_cost, F_RESET);
+					fprintf(stdout, "press ^C to exit idle mode\n");
+
+					if (CR1 || CR2) {
+						fprintf(stdout, "\n");
+
+						fprintf(
+							stdout,
+							"%s[!] you have cosmic radiation strikes that affect production.%s\n",
+
+							S_DIM, RESET
+						);
+
+						if (CR1) {
+							fprintf(stdout, "%s[CR1, %s3.4e38%s points] your p/s is being reduced by ^0.95.%s\n", S_DIM, F_GREEN, F_RESET, RESET);
+						}
+					}
                     fflush(stdout);
                     nanosleep(&idleloop_treq, NULL);
                 }
 
                 fprintf(stdout, "\nexiting idle...\n");
                 disable_stophandler();
-
-				ter__clearscreen();
-				print_help();
+				ter__disableinstant(&oldt);
 
                 break;
             }
 			case '2': {
-				if (points <= 1000) {
+				if (points < 1e6) {
 					fprintf(
 						stdout,
-						"%syou need at least 1000 points to use active mode!%s\n",
+						"%syou need at least a million points to use active mode!%s\n",
 						F_RED, F_RESET
 					);
 					break;
 				}
 
                 enable_stophandler();
-
-				struct termios oldt, newt;
-				tcgetattr(STDIN_FILENO, &oldt);
-				newt = oldt;
-				newt.c_lflag &= ~(ICANON);
-				newt.c_cc[VMIN] = 1;
-				newt.c_cc[VTIME] = 0;
-				tcsetattr(STDIN_FILENO, TCSANOW, &newt);
+				ter__enableinstant(&oldt, &newt);
 
 				char c;
 				long double keystrokes_pending = 0;
@@ -360,18 +397,17 @@ int main() {
                 terminated = 0;
 
                 while (!terminated) {
-					read(STDIN_FILENO, &c, 1);
-					keystrokes_pending += u_strongkeys ? 3 : 1;
-
-
-					ter__clearline();
-					fprintf(stdout, "\r[%s+%.0Lf%s] ", F_MAGENTA, keystrokes_pending, F_RESET);
-					fflush(stdout);
+					if (read(STDIN_FILENO, &c, 1) > 0) {
+						keystrokes_pending += u_strongkeys ? 3 : 1;
+						ter__clearline();
+						fprintf(stdout, "\r[%s+%.0Lf%s] ", F_MAGENTA, keystrokes_pending, F_RESET);
+						fflush(stdout);
+					}
                 }
 
                 fprintf(stdout, "\nexiting active...\n");
                 disable_stophandler();
-				tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+				ter__disableinstant(&oldt);
 
 				keystrokes += keystrokes_pending;
 
@@ -421,6 +457,7 @@ int main() {
 							"[p1]-[cost: 2e7, purchased: %s]::retain 50%% of your points upon prestige annihilation\n"
 							"[p2]-[cost: 1e30, purchased: %s]::remove the prestige interval\n"
 							"[k1]-[cost: 5e13, purchased: %s]::you gain 3x more keystrokes\n"
+							"[i1]-[cost: 1e45, purchased: %s]::increase base i upgrade multiplier from 2x -> 3x\n"
 
 							,
 
@@ -429,7 +466,8 @@ int main() {
 							u_strongbonus ? TRUE : FALSE,
 							u_persistentpoints ? TRUE : FALSE,
 							u_instantprestige ? TRUE : FALSE,
-							u_strongkeys ? TRUE : FALSE
+							u_strongkeys ? TRUE : FALSE,
+							u_strongimult ? TRUE : FALSE
 						);
 					} else if (strcmp(buf, "b1") == 0) {
 						bool_upgrade(&u_bonus, &points, 5e4L);
@@ -443,6 +481,8 @@ int main() {
 						bool_upgrade(&u_instantprestige, &points, 1e30L);
 					} else if (strcmp(buf, "k1") == 0) {
 						bool_upgrade(&u_strongkeys, &points, 5e13L);
+					} else if (strcmp(buf, "i1") == 0) {
+						bool_upgrade(&u_strongimult, &points, 1e40L);
 					} else {
 						fprintf(stdout, "%sinvalid option: '%s'%s\n", F_RED, buf, F_RESET);
 					}
@@ -459,7 +499,7 @@ int main() {
                 }
 
 				if (!u_instantprestige) {
-					long double prestige_interval = fmaxl(1.0L, 10.0L - 0.45L * log10l(points + 1.0L));
+					long double prestige_interval = calculate_pi(points);
 
 					struct timespec prestige_treq = {
 						.tv_sec = (time_t)prestige_interval,
